@@ -30,5 +30,9 @@ reusable by any other builder (quests, raffles, reputation).
 
 ## Status
 
-Compiled and deploy-simulated against the public RPC. Deployment address
-and the live frontend link are added here once deployed.
+Live on QMS Testnet.
+
+- Contract: `0xf86A5A1794F7d566D830b872Ab3CC3aD263Ae2F7`
+  https://testnet.qmsscan.io/address/0xf86A5A1794F7d566D830b872Ab3CC3aD263Ae2F7
+- Deploy tx: `0xbf2e723858d2cd06c9ef611a2e049091fe362ac3f4ad8b70fa413720d8f1fcfb`
+- Demo: https://hen999.github.io/qms-daily-checkin/
