@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QMS Daily Check-in</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b1020; color: #eef1ff; }
+  main { width: min(92vw, 430px); background: #141a33; border: 1px solid #2a3468; border-radius: 18px; padding: 26px; }
+  h1 { font-size: 1.45rem; margin: 0 0 6px; }
+  p { color: #aab4e8; line-height: 1.5; }
+  button { width: 100%; padding: 14px; border: 0; border-radius: 12px; font-size: 1rem; font-weight: 700; cursor: pointer; background: #6d7cff; color: white; }
+  button:disabled { opacity: .45; cursor: default; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin: 18px 0; text-align: center; }
+  .stats div { background: #0e1430; border-radius: 12px; padding: 12px 4px; }
+  .stats b { display: block; font-size: 1.5rem; }
+  .stats span { color: #aab4e8; font-size: .78rem; }
+  #status { min-height: 1.4em; font-size: .92rem; word-break: break-all; }
+  a { color: #9db0ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>QMS Daily Check-in</h1>
+  <p>An on-chain activity passport for QMS Testnet. Check in once a day, keep your streak alive. No funds held, just proof you showed up.</p>
+  <div class="stats">
+    <div><b id="streak">–</b><span>day streak</span></div>
+    <div><b id="best">–</b><span>best streak</span></div>
+    <div><b id="total">–</b><span>total check-ins</span></div>
+  </div>
+  <button id="action">Connect wallet</button>
+  <p id="status"></p>
+  <p id="contract"></p>
+</main>
+<script>
+const CONTRACT = "REPLACE_AFTER_DEPLOY";
+const CHAIN_ID_HEX = "0x4c18"; // 19480, QMS Testnet
+const RPC = "https://rpc.testnet.qms.finance";
+const EXPLORER = "https://testnet.qmsscan.io";
+const SEL = { checkIn: "0x183ff085", profileOf: "0x2f8eb9cb" };
+let account = null;
+const $ = id => document.getElementById(id);
+const status = t => $("status").textContent = t;
+
+async function rpc(method, params) {
+  const r = await fetch(RPC, { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) });
+  const j = await r.json();
+  if (j.error) throw new Error(j.error.message || "RPC error");
+  return j.result;
+}
+const padAddr = a => a.toLowerCase().replace("0x", "").padStart(64, "0");
+
+async function refresh() {
+  if (!account || CONTRACT.startsWith("REPLACE")) return;
+  const data = SEL.profileOf + padAddr(account);
+  const out = await rpc("eth_call", [{ to: CONTRACT, data }, "latest"]);
+  const words = out.slice(2).match(/.{64}/g).map(w => BigInt("0x" + w));
+  $("streak").textContent = words[1].toString();
+  $("best").textContent = words[2].toString();
+  $("total").textContent = words[3].toString();
+  const can = words[4] === 1n;
+  $("action").disabled = !can;
+  $("action").textContent = can ? "Check in for today" : "Checked in today ✓";
+}
+
+$("action").onclick = async () => {
+  try {
+    if (!window.ethereum) return status("No wallet found. Install MetaMask first.");
+    if (!account) {
+      const accounts = await ethereum.request({ method: "eth_requestAccounts" });
+      account = accounts[0];
+      try {
+        await ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CHAIN_ID_HEX }] });
+      } catch (e) {
+        if (e.code === 4902) await ethereum.request({ method: "wallet_addEthereumChain", params: [{
+          chainId: CHAIN_ID_HEX, chainName: "QMS Testnet",
+          rpcUrls: [RPC], nativeCurrency: { name: "QMS", symbol: "QMS", decimals: 18 },
+          blockExplorerUrls: [EXPLORER] }] });
+        else throw e;
+      }
+      status("Connected: " + account);
+      $("action").textContent = "Check in for today";
+      await refresh();
+      return;
+    }
+    status("Confirm the check-in in your wallet…");
+    const tx = await ethereum.request({ method: "eth_sendTransaction",
+      params: [{ from: account, to: CONTRACT, data: SEL.checkIn }] });
+    status("Sent: " + tx + " — waiting for confirmation…");
+    for (let i = 0; i < 60; i++) {
+      const receipt = await rpc("eth_getTransactionReceipt", [tx]);
+      if (receipt) {
+        status(receipt.status === "0x1" ? "Checked in ✓ " + EXPLORER + "/tx/" + tx : "Transaction reverted.");
+        break;
+      }
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    await refresh();
+  } catch (e) { status(e.message || String(e)); }
+};
+if (!CONTRACT.startsWith("REPLACE"))
+  $("contract").innerHTML = 'Contract: <a href="' + EXPLORER + "/address/" + CONTRACT + '">' + CONTRACT + "</a>";
+</script>
+</body>
+</html>
